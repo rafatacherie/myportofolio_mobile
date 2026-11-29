@@ -25,21 +25,38 @@ class ProjectDetailScreen extends StatelessWidget {
                       const Text('Failed to load project image.'),
                 ),
               ),
-            Text(
-              project.title,
-              style: Theme.of(context).textTheme.headlineSmall,
+            _DetailField(label: 'ID', value: project.id ?? '-'),
+            _DetailField(label: 'Title', value: project.title),
+            _DetailField(label: 'Tech stack', value: project.techStack),
+            _DetailField(label: 'Description', value: project.description),
+            _DetailField(label: 'Link', value: project.projectUrl),
+            _DetailField(label: 'Star count', value: '${project.starCount}'),
+            _DetailField(
+              label: 'Starred by current user',
+              value: '${project.isStarred}',
             ),
-            const SizedBox(height: 8),
-            Text('Tech stack: ${project.techStack}'),
-            const SizedBox(height: 8),
-            Text(project.description),
-            if (project.projectUrl.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text('Link: ${project.projectUrl}'),
-            ],
+            _DetailField(
+              label: 'Starred by names',
+              value: project.starredByNames.isEmpty
+                  ? '-'
+                  : project.starredByNames,
+            ),
           ],
         ),
       ),
     );
   }
+}
+
+class _DetailField extends StatelessWidget {
+  const _DetailField({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: Text('$label: $value'),
+  );
 }

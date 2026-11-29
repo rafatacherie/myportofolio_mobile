@@ -1,3 +1,5 @@
+﻿[![CI](https://github.com/rafatacherie/myportofolio_mobile/actions/workflows/main.yaml/badge.svg?branch=main)](https://github.com/rafatacherie/myportofolio_mobile/actions/workflows/main.yaml)
+
 ### Tugas 7
 
 1. Widget Tree dan Hubungan Parent-Child
@@ -200,7 +202,7 @@ Dalam tugas ini, saya menggunakan Claude untuk membantu mengimplementasikan pers
     
     `SingleChildScrollView` berperan penting saat ruang layar terbatas, misalnya di ponsel berlayar kecil atau saat papan ketik tampil menutupi sebagian layar. Tanpa itu, konten yang melebihi tinggi layar akan overflow dan tombol Save bisa tidak terjangkau. Pada kedua formulir, scroll memungkinkan semua field dan tombol Save tetap dijangkau dengan menggulir halaman.
 
-4. **Peran `GlobalKey<FormState>`, `validator`, dan `validate()`
+4. Peran `GlobalKey<FormState>`, `validator`, dan `validate()`
 
     `GlobalKey<FormState>` adalah pegangan unik ke state `Form`, sehingga tombol Simpan (yang berada di luar field) dapat memanggil `validate()` dan `reset()` pada seluruh form. `validator` adalah fungsi pada tiap field yang mengembalikan teks pesan kesalahan bila isian tidak memenuhi aturan, atau `null` bila valid. `validate()` menjalankan semua `validator`, menampilkan pesan kesalahan di bawah field yang tidak valid, lalu mengembalikan `true` hanya jika semua field valid; hasilnya dipakai pada `if (_formKey.currentState!.validate())` sebelum `showDialog()` ditampilkan.
     
@@ -219,5 +221,53 @@ Dalam tugas ini, saya menggunakan Claude untuk membantu mengimplementasikan pers
 - **Tools yang Digunakan**: Claude
 - **Analisis Keterbatasan AI**: AI terkadang menentukan sendiri field yang perlu dimasukkan ke dalam form, sehingga terdapat perbedaan field dengan yang terdapat pada website.
 - **Perbaikan Manual (oleh Saya)**: Saya meninjau kembali field pada form, kemudian menyesuaikannya dengan field yang diminta pada website agar form yang dibuat sesuai dengan website tersebut.
+
+---
+
+### Tugas 10
+
+### Fitur integrasi
+
+- Daftar Projects dapat dibaca secara publik dari `GET /api/v1/projects/`.
+- Daftar Experiences dapat dibaca secara publik dari `GET /api/v1/experience/`.
+- Penambahan Project dan Experience menggunakan `POST` dengan header `Authorization: Token <key>`.
+- Form penambahan meminta login. Jika server menolak token dengan `401`, sesi lokal dihapus dan pengguna diminta login kembali.
+- Daftar mendukung refresh, tampilan loading, error dengan tombol Retry, dan keadaan kosong. Ketuk item untuk melihat detailnya.
+- Detail Project menampilkan data proyek beserta `star_count`, `is_starred`, dan `starred_by_names` yang dikirim API.
+
+### Backend
+
+- **Repositori Django:** `https://github.com/rafatacherie/myportofolio`
+- **URL API yang sudah deploy:** `http://rafata-zahi-myportofolio.pws.cs.ui.ac.id`
+- Endpoint yang dipakai aplikasi: `/api/v1/projects/`, `/api/v1/experience/`, dan `/api/v1/auth/token/`.
+
+Untuk backend lokal, jalankan Django dengan `python manage.py runserver`. Android Emulator mengakses host komputer melalui `http://10.0.2.2:8000`; Chrome pada komputer yang sama memakai `http://localhost:8000`.
+
+### Setup dan menjalankan aplikasi
+
+Pastikan Flutter dan Dart SDK tersedia, lalu jalankan perintah berikut dari direktori proyek:
+
+```bash
+flutter pub get
+dart run build_runner build --delete-conflicting-outputs
+flutter run -d chrome --dart-define=API_BASE_URL=http://localhost:8000
+```
+
+Untuk Android Emulator, jalankan `flutter run` tanpa define agar aplikasi memakai default `http://10.0.2.2:8000`. Untuk backend yang sudah deploy, ganti nilai `API_BASE_URL` dengan URL publik backend, misalnya `flutter run -d chrome --dart-define=API_BASE_URL=https://<domain-backend>`.
+
+Kode serialisasi hasil code generation memakai berkas `*.g.dart`. Berkas tersebut dikecualikan dari Git dan analyzer; jalankan `build_runner` setelah mengubah model JSON.
+
+### Alur pemeriksaan end-to-end
+
+1. Jalankan backend Django dan Flutter dengan base URL yang sesuai perangkat.
+2. Buka **View Projects** atau **View Experiences** saat belum login; daftar tetap bisa dibaca.
+3. Pilih **Add Project** atau **Add Experience**. Aplikasi akan meminta login sebelum form dibuka.
+4. Isi dan simpan form. Periksa entri baru di halaman admin/web Django, lalu tarik daftar untuk memuat ulang.
+5. Untuk memeriksa penanganan token kedaluwarsa, cabut token yang dipakai dari Django Admin, lalu kirim form. Aplikasi harus menghapus sesi dan meminta login kembali.
+6. Gunakan **Logout** untuk mencabut token dan mengakhiri sesi.
+
+### CI/CD
+
+Workflow GitHub Actions berada di `.github/workflows/main.yaml`. Workflow menjalankan pemeriksaan Flutter melalui `very_good_workflows`, membuat kode JSON, membangun APK release, lalu mengunggah artefak bernama `app-release-apk`. Buka tab **Actions**, pilih run yang berhasil, lalu unduh artefak dari bagian **Artifacts**.
 
 ---

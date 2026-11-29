@@ -34,13 +34,13 @@ void main() {
     expect(find.text('Class'), findsOneWidget);
 
     // Verifikasi ketiga tombol aksi tampil.
-    expect(find.text('View Portfolio'), findsOneWidget);
+    expect(find.text('View Projects'), findsOneWidget);
     expect(find.text('Add Project'), findsOneWidget);
     expect(find.text('Add Experience'), findsOneWidget);
     expect(find.text('Logout'), findsOneWidget);
   });
 
-  testWidgets('View Portfolio fetches projects and opens project details', (
+  testWidgets('View Projects fetches projects and opens project details', (
     WidgetTester tester,
   ) async {
     tester.view.physicalSize = const Size(1080, 2400);
@@ -60,6 +60,9 @@ void main() {
               'tech_stack': 'Flutter, Dart',
               'project_url': 'https://example.com/portfolio',
               'project_image_url': '',
+              'star_count': 3,
+              'is_starred': true,
+              'starred_by_names': 'admin, rafata',
             },
           ]),
           200,
@@ -69,7 +72,7 @@ void main() {
     );
 
     await tester.pumpWidget(MyApp(apiClient: apiClient));
-    await tester.tap(find.text('View Portfolio'));
+    await tester.tap(find.text('View Projects'));
     await tester.pumpAndSettle();
 
     expect(find.text('Achievements: Projects'), findsOneWidget);
@@ -78,10 +81,16 @@ void main() {
     await tester.tap(find.text('Portfolio App'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Portfolio App'), findsNWidgets(2));
+    expect(find.text('Portfolio App'), findsOneWidget);
     expect(find.text('Tech stack: Flutter, Dart'), findsOneWidget);
-    expect(find.text('A mobile portfolio application.'), findsOneWidget);
+    expect(
+      find.text('Description: A mobile portfolio application.'),
+      findsOneWidget,
+    );
     expect(find.text('Link: https://example.com/portfolio'), findsOneWidget);
+    expect(find.text('Star count: 3'), findsOneWidget);
+    expect(find.text('Starred by current user: true'), findsOneWidget);
+    expect(find.text('Starred by names: admin, rafata'), findsOneWidget);
   });
 
   testWidgets('Add Project requires login before opening the form', (
@@ -312,6 +321,7 @@ void main() {
       MyApp(apiClient: apiClient, initialToken: 'test-token'),
     );
 
+    await tester.ensureVisible(find.text('Logout'));
     await tester.tap(find.text('Logout'));
     await tester.pumpAndSettle();
 
@@ -424,16 +434,34 @@ void main() {
     expect(find.text('Project created successfully!'), findsOneWidget);
   });
 
-  testWidgets('Kartu Add Experience membuka halaman form pengalaman', (
+  testWidgets('Add Experience meminta login sebelum membuka form', (
     WidgetTester tester,
   ) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.0;
     addTearDown(tester.view.reset);
 
-    await tester.pumpWidget(const MyApp());
+    final apiClient = ApiClient(
+      baseUrl: 'https://test.example',
+      client: MockClient((request) async {
+        expect(request.url.path, '/api/v1/auth/token/');
+        return http.Response(
+          jsonEncode({'token': 'test-token'}),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+    await tester.pumpWidget(MyApp(apiClient: apiClient));
 
     await tester.tap(find.text('Add Experience'));
+    await tester.pumpAndSettle();
+    expect(find.text('Login'), findsWidgets);
+
+    final loginFields = find.byType(TextFormField);
+    await tester.enterText(loginFields.at(0), 'rafata');
+    await tester.enterText(loginFields.at(1), 'secret');
+    await tester.tap(find.byType(ElevatedButton).first);
     await tester.pumpAndSettle();
 
     expect(find.text('Add New Experience'), findsOneWidget);
@@ -441,21 +469,29 @@ void main() {
     expect(find.byType(Form), findsOneWidget);
   });
 
-  testWidgets('Drawer dapat membuka form pengalaman dan kembali ke Home', (
+  testWidgets('Drawer dapat membuka daftar Experience dan kembali ke Home', (
     WidgetTester tester,
   ) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.0;
     addTearDown(tester.view.reset);
 
-    await tester.pumpWidget(const MyApp());
+    final apiClient = ApiClient(
+      baseUrl: 'https://test.example',
+      client: MockClient((request) async {
+        expect(request.url.path, '/api/v1/experience/');
+        return http.Response('[]', 200);
+      }),
+    );
+    await tester.pumpWidget(MyApp(apiClient: apiClient));
 
     await tester.tap(find.byTooltip('Open navigation menu'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Add Experience').last);
+    await tester.tap(find.text('Experiences'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Add New Experience'), findsOneWidget);
+    expect(find.text('Achievements: Experiences'), findsOneWidget);
+    expect(find.text('No experiences found.'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Open navigation menu'));
     await tester.pumpAndSettle();
@@ -465,14 +501,46 @@ void main() {
     expect(find.text('Welcome to MyPortfolio Mobile!'), findsOneWidget);
   });
 
-  testWidgets('Form pengalaman menampilkan error dan ringkasan setelah valid', (
+  testWidgets('Form Experience memvalidasi dan mengirim data dengan token', (
     WidgetTester tester,
   ) async {
     tester.view.physicalSize = const Size(720, 1600);
     tester.view.devicePixelRatio = 2.0;
     addTearDown(tester.view.reset);
 
-    await tester.pumpWidget(const MyApp());
+    final apiClient = ApiClient(
+      baseUrl: 'https://test.example',
+      client: MockClient((request) async {
+        expect(request.method, 'POST');
+        expect(request.url.path, '/api/v1/experience/');
+        expect(request.headers['Authorization'], 'Token test-token');
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body['title'], 'Konferensi Flutter');
+        expect(body['role'], 'Peserta');
+        expect(body['description'], 'Mengikuti sesi Flutter.');
+        expect(body['category'], 'full-time');
+        expect(body['started_at'], isNotEmpty);
+        expect(body['ended_at'], isNull);
+        return http.Response(
+          jsonEncode({
+            ...body,
+            'id': 'created-experience',
+            'category_display': 'Full-Time',
+            'thumbnail': '',
+            'period_label': 'Nov 2026 - Ongoing',
+            'is_ongoing': true,
+            'star_count': 0,
+            'is_starred': false,
+            'starred_by_names': '',
+          }),
+          201,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+    await tester.pumpWidget(
+      MyApp(apiClient: apiClient, initialToken: 'test-token'),
+    );
     await tester.ensureVisible(find.text('Add Experience'));
     await tester.tap(find.text('Add Experience'));
     await tester.pumpAndSettle();
@@ -484,7 +552,7 @@ void main() {
     expect(find.text('Position/role is required.'), findsOneWidget);
     expect(find.text('Description is required.'), findsOneWidget);
     expect(find.text('Start date is required.'), findsOneWidget);
-    expect(find.text('Name: Konferensi Flutter'), findsNothing);
+    expect(find.text('Experience added successfully!'), findsNothing);
 
     final formFields = find.byWidgetPredicate(
       (widget) => widget.runtimeType.toString() == 'TextFormField',
@@ -510,16 +578,12 @@ void main() {
     expect(find.text('Position/role is required.'), findsNothing);
     expect(find.text('Description is required.'), findsNothing);
     expect(find.text('Start date is required.'), findsNothing);
-    expect(find.text('Name: Konferensi Flutter'), findsOneWidget);
-    expect(find.text('Position/Role: Peserta'), findsOneWidget);
-    expect(find.text('Description: Mengikuti sesi Flutter.'), findsOneWidget);
+    expect(find.text('Konferensi Flutter'), findsWidgets);
     expect(find.text('OK'), findsOneWidget);
 
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Name: Konferensi Flutter'), findsNothing);
-    expect(find.text('Add New Experience'), findsOneWidget);
-    expect(find.text('Save'), findsOneWidget);
+    expect(find.text('Add New Experience'), findsNothing);
   });
 }

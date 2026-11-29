@@ -1,5 +1,11 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:http/http.dart' show ClientException;
+import 'package:myportofolio_mobile/models/experience.dart';
+import 'package:myportofolio_mobile/services/api_client.dart';
+import 'package:myportofolio_mobile/services/auth_state.dart';
 import 'package:myportofolio_mobile/widgets/left_drawer.dart';
+import 'package:myportofolio_mobile/widgets/auth_guard.dart';
+import 'package:provider/provider.dart';
 
 class ExperienceFormPage extends StatefulWidget {
   const ExperienceFormPage({super.key});
@@ -20,18 +26,19 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
   String _name = "";
   String _position = "";
   String _description = "";
-  String _category = "Full-Time"; // default
+  String _category = "full-time"; // backend choice value
   DateTime? _startDate;
   DateTime? _endDate;
+  bool _isSubmitting = false;
 
-  final List<String> _categories = [
-    'Internship',
-    'Research',
-    'Volunteer',
-    'Part-Time',
-    'Full-Time',
-    'Freelance',
-  ];
+  final Map<String, String> _categories = {
+    'internship': 'Internship',
+    'research': 'Research',
+    'volunteer': 'Volunteer',
+    'part-time': 'Part-Time',
+    'full-time': 'Full-Time',
+    'freelance': 'Freelance',
+  };
 
   @override
   void dispose() {
@@ -78,19 +85,85 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
     });
   }
 
-  // Mengosongkan form dan semua variabel setelah dialog ditutup.
-  void _resetForm() {
-    _formKey.currentState!.reset();
-    setState(() {
-      _name = "";
-      _position = "";
-      _description = "";
-      _category = "Full-Time";
-      _startDate = null;
-      _endDate = null;
-      _startController.clear();
-      _endController.clear();
-    });
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() => _isSubmitting = true);
+    try {
+      if (!await ensureLoggedIn(context) || !mounted) return;
+      final token = context.read<AuthState>().token;
+      if (token == null) return;
+
+      final experience = Experience(
+        title: _name.trim(),
+        role: _position.trim(),
+        description: _description.trim(),
+        category: _category,
+        startedAt: _startDate!.toIso8601String().substring(0, 10),
+        endedAt: _endDate?.toIso8601String().substring(0, 10),
+      );
+      final created = await context.read<ApiClient>().createExperience(
+        experience,
+        token: token,
+      );
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Experience added successfully!'),
+          content: Text(created.title),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted) return;
+      Navigator.pop(context, true);
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      if (error.statusCode == 401) {
+        try {
+          await context.read<AuthState>().logout();
+        } on ApiException {
+          // AuthState clears the local token even if server logout fails.
+        } on ClientException {
+          // AuthState clears the local token even if server logout fails.
+        }
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Session expired. Please log in again.'),
+          ),
+        );
+        await ensureLoggedIn(context);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Could not create experience (${error.statusCode}).'),
+          ),
+        );
+      }
+    } on ClientException {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not reach the server.')),
+      );
+    } on FormatException {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('The server returned an invalid response.'),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
   }
 
   @override
@@ -198,11 +271,11 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
                     "Pilih kategori",
                   ),
                   initialValue: _category,
-                  items: _categories
+                  items: _categories.entries
                       .map(
                         (category) => DropdownMenuItem(
-                          value: category,
-                          child: Text(category),
+                          value: category.key,
+                          child: Text(category.value),
                         ),
                       )
                       .toList(),
@@ -279,53 +352,17 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
                     style: ButtonStyle(
                       backgroundColor: WidgetStateProperty.all(Colors.indigo),
                     ),
-                    onPressed: () {
-                      // Dialog hanya muncul jika semua input lolos validasi.
-                      if (_formKey.currentState!.validate()) {
-                        showDialog(
-                          context: context,
-                          builder: (dialogContext) {
-                            void closeSummary() {
-                              Navigator.of(dialogContext).pop();
-                              _resetForm();
-                            }
-
-                            return AlertDialog(
-                              title: const Text(
-                                'Experience added successfully!',
-                              ),
-                              content: SingleChildScrollView(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text('Name: ${_name.trim()}'),
-                                    Text('Position/Role: ${_position.trim()}'),
-                                    Text('Description: ${_description.trim()}'),
-                                    Text('Category: $_category'),
-                                    Text(
-                                      'Start Date: ${_formatDate(_startDate!)}',
-                                    ),
-                                    Text(
-                                      'End Date: ${_endDate == null ? 'Ongoing' : _formatDate(_endDate!)}',
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              actions: [
-                                TextButton(
-                                  onPressed: closeSummary,
-                                  child: const Text('OK'),
-                                ),
-                              ],
-                            );
-                          },
-                        );
-                      }
-                    },
-                    child: const Text(
-                      "Save",
-                      style: TextStyle(color: Colors.white),
-                    ),
+                    onPressed: _isSubmitting ? null : _submit,
+                    child: _isSubmitting
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Text(
+                            'Save',
+                            style: TextStyle(color: Colors.white),
+                          ),
                   ),
                 ),
               ),

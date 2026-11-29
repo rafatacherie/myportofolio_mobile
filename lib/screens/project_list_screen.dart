@@ -97,6 +97,21 @@ class _ProjectListScreenState extends State<ProjectListScreen> {
                       '${project.techStack}\n${project.description}',
                     ),
                     isThreeLine: true,
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          project.isStarred ? Icons.star : Icons.star_border,
+                          color: project.isStarred
+                              ? Colors.amber
+                              : Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: 4),
+                        Text('${project.starCount}'),
+                        const SizedBox(width: 8),
+                        const Icon(Icons.chevron_right),
+                      ],
+                    ),
                     onTap: () {
                       Navigator.push(
                         context,

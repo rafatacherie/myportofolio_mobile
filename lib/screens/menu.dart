@@ -19,11 +19,12 @@ class MyHomePage extends StatelessWidget {
   final String nama = "Rafata Zahi Cherie";
   final String kelas = "PBP C";
 
-  // Tiga tombol aksi dengan warna berbeda.
+  // Tombol untuk membaca portofolio dan mengelola entri.
   final List<ItemHomepage> items = [
-    ItemHomepage("View Portfolio", Icons.folder, Colors.blue),
+    ItemHomepage("View Projects", Icons.folder, Colors.blue),
     ItemHomepage("Add Project", Icons.add_circle, Colors.green),
-    ItemHomepage("Add Experience", Icons.work, Colors.orange),
+    ItemHomepage("View Experiences", Icons.work_outline, Colors.purple),
+    ItemHomepage("Add Experience", Icons.add_circle, Colors.orange),
     ItemHomepage("Logout", Icons.logout, Colors.red),
   ];
 

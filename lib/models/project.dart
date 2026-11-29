@@ -12,6 +12,9 @@ class Project {
     required this.projectUrl,
     this.projectImageUrl = '',
     this.id,
+    this.starCount = 0,
+    this.isStarred = false,
+    this.starredByNames = '',
   });
 
   /// Membuat objek dari JSON hasil API.
@@ -21,6 +24,16 @@ class Project {
   /// id (UUID) dibuat oleh server, jadi tidak ikut dikirim saat POST
   @JsonKey(includeToJson: false)
   final String? id;
+
+  @JsonKey(includeToJson: false, defaultValue: 0)
+  final int starCount;
+
+  @JsonKey(includeToJson: false, defaultValue: false)
+  final bool isStarred;
+
+  @JsonKey(includeToJson: false, defaultValue: '')
+  final String starredByNames;
+
   final String title;
   final String description;
   final String techStack;
