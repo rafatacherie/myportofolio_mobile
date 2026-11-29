@@ -224,7 +224,57 @@ Dalam tugas ini, saya menggunakan Claude untuk membantu mengimplementasikan pers
 
 ---
 
-### Tugas 10
+### Tugas 9
+
+1. Mengapa menggunakan `@JsonSerializable(fieldRename: FieldRename.snake)` dan `@JsonKey(includeToJson: false)` dibandingkan `Map<String, dynamic>` secara langsung dari widget?**
+
+    `@JsonSerializable` digunakan agar proses konversi antara model Dart dan JSON lebih terstruktur tanpa perlu menuliskan prosesnya berulang kali di setiap widget. Dengan bantuan `build_runner`, method `fromJson()` dan `toJson()` dapat dibuat secara otomatis berdasarkan atribut yang sudah didefinisikan di dalam model. Cara ini juga membantu mengurangi kesalahan saat menuliskan nama atribut JSON secara manual.
+
+    Anotasi `fieldRename: FieldRename.snake` berfungsi menyesuaikan penamaan atribut Dart yang menggunakan format *camelCase*, seperti `techStack`, menjadi *snake_case*, yaitu `tech_stack`, sesuai dengan format yang digunakan Django REST Framework (DRF). Selain itu, `@JsonKey(includeToJson: false)` pada atribut `id` memastikan bahwa ID tidak ikut dikirim dalam body `POST`, karena UUID untuk data baru akan dibuat oleh server.
+
+    Salah satu contoh bug yang dapat ditangani adalah pada atribut `project_image_url` di model `Project`. Atribut ini bersifat opsional sehingga API bisa saja mengembalikan nilai `null`. Jika nilai tersebut langsung diperlakukan sebagai `String`, aplikasi dapat mengalami error `type 'Null' is not a subtype of type 'String'`. Untuk mengatasinya, digunakan `@JsonKey(defaultValue: '')` sehingga nilai yang tidak tersedia atau bernilai `null` akan diganti dengan string kosong. Setelah itu, aplikasi dapat memeriksa `isNotEmpty` sebelum menampilkan gambar.
+
+2. Mengapa Future untuk FutureBuilder diinisialisasi di dalam initState(), dan mengapa ApiClient menggunakan ApiException daripada mengembalikan null pada respons HTTP non-2xx?**
+
+    Pada Flutter, method `build()` dapat dijalankan berkali-kali ketika terjadi perubahan tampilan, misalnya setelah `setState()` dipanggil atau ketika pengguna membuka drawer. Jika pemanggilan `getProjects()` diletakkan langsung di dalam `build()`, aplikasi bisa membuat `Future` baru setiap kali halaman dibangun ulang. Akibatnya, permintaan HTTP dapat terkirim berulang kali dan halaman kembali menampilkan indikator loading meskipun data sebelumnya sudah berhasil dimuat.
+
+    Untuk menghindari hal tersebut, `Future` disimpan ke dalam variabel `_projectsFuture` dan diinisialisasi melalui `initState()`. Method ini hanya dijalankan satu kali ketika objek `State` pertama kali dibuat. Jika data perlu dimuat ulang, misalnya ketika pengguna menekan tombol Retry atau melakukan *pull-to-refresh*, pemanggilan API dilakukan kembali melalui method `_reload()`.
+
+    Penggunaan `ApiException` juga memungkinkan kesalahan dari server diketahui dan ditangani dengan lebih jelas. Informasi seperti `statusCode` dan pesan kesalahan dapat digunakan oleh UI untuk menentukan respons yang sesuai. Jika `ApiClient` hanya mengembalikan `null`, aplikasi akan kesulitan membedakan apakah permintaan gagal atau server memang mengembalikan data kosong. Sebagai contoh, ketika token tidak valid dan server memberikan HTTP 401, aplikasi dapat menangani masalah autentikasi tersebut, misalnya dengan mengarahkan pengguna untuk login kembali, alih-alih menampilkan pesan bahwa proyek tidak ditemukan.
+
+3. Apa perbedaan SessionAuthentication milik Django dengan TokenAuthentication milik DRF, dan mengapa myportofolio_mobile menggunakan TokenAuthentication sementara SessionAuthentication tetap diaktifkan?**
+
+    `SessionAuthentication` menggunakan sesi yang dikelola oleh server Django dan disimpan di browser melalui cookie `sessionid`. Cara ini umum digunakan pada aplikasi web karena browser dapat mengirimkan cookie secara otomatis ketika pengguna melakukan permintaan ke server. Untuk permintaan yang mengubah data, seperti `POST`, `PUT`, `PATCH`, dan `DELETE`, autentikasi ini juga memerlukan token CSRF sebagai perlindungan terhadap serangan *Cross-Site Request Forgery*.
+
+    Berbeda dengan itu, `TokenAuthentication` menggunakan token yang diberikan oleh server setelah pengguna berhasil login melalui endpoint `POST /api/v1/auth/token/`. Pada proyek `myportofolio_mobile`, token tersebut disimpan di dalam `AuthState` dan dikirimkan melalui header `Authorization: Token <key>` setiap kali aplikasi melakukan permintaan yang membutuhkan autentikasi.
+
+    `TokenAuthentication` digunakan pada aplikasi Flutter karena komunikasi dengan backend dilakukan melalui HTTP API dan tidak bergantung pada cookie yang biasanya digunakan oleh browser. Sementara itu, `SessionAuthentication` tetap diaktifkan agar backend Django masih dapat melayani aplikasi web yang menggunakan autentikasi berbasis sesi. Keduanya dapat digunakan secara bersamaan sesuai dengan kebutuhan masing-masing client, selama sudah dikonfigurasi dalam `DEFAULT_AUTHENTICATION_CLASSES` pada backend.
+
+4. Apa peran job build dan build_apk dalam pipeline .github/workflows/main.yaml, serta mengapa file *.g.dart dimasukkan ke .gitignore?**
+
+    Job `build` menggunakan workflow `VeryGoodOpenSource/very_good_workflows` melalui `flutter_package.yml@v2` untuk menjalankan pemeriksaan terhadap proyek Flutter. Di dalamnya terdapat beberapa tahapan, seperti menyiapkan lingkungan kerja, menginstal dependensi, memeriksa format kode, menjalankan *static analysis*, dan melakukan pengujian. Proses ini membantu memastikan bahwa kode yang dikirim ke repository tidak memiliki masalah yang dapat terdeteksi sebelum aplikasi dibangun.
+
+    Setelah itu, job `build_apk` bertugas membangun aplikasi Flutter menjadi file APK dengan konfigurasi release. Job ini bergantung pada keberhasilan job `build`, sehingga proses pembuatan APK baru dilanjutkan setelah pemeriksaan sebelumnya berhasil. File APK yang dihasilkan kemudian diunggah sebagai artefak GitHub Actions dengan nama `app-release-apk`, sehingga dapat diunduh untuk diuji.
+
+    File `*.g.dart` dimasukkan ke dalam `.gitignore` karena merupakan hasil generate dari `build_runner`, bukan kode sumber yang ditulis secara langsung. File ini dapat dibuat kembali berdasarkan anotasi dan model yang sudah ada di repository. Karena itu, menyimpannya di Git tidak terlalu diperlukan dan justru berpotensi menimbulkan duplikasi kode, konflik saat melakukan merge, atau perbedaan antara file generated dengan model terbaru.
+
+    Walaupun tidak disimpan di repository, file `*.g.dart` tetap dapat digunakan oleh CI/CD karena workflow dapat menjalankan `build_runner` untuk membuatnya kembali sebelum proses analisis dan build dilakukan. Jadi, memasukkan file tersebut ke `.gitignore` tidak menghambat proses CI/CD selama tahap generate sudah dijalankan dengan benar.
+
+---
+
+### Penggunaan AI Tugas 9
+
+Dalam pengerjaan Tugas 9, saya menggunakan Claude untuk membantu mengimplementasikan *model experience* pada proyek Flutter dengan mengikuti pola implementasi *model project* yang terdapat pada tutorial, serta menyesuaikannya dengan ketentuan tugas.
+
+**Lampiran Prompting:**
+- **Implementasi Tampilan Fitur:** Bagaimana cara mengimplementasikan *model experience* pada proyek Flutter dengan mengikuti pola implementasi *model project* yang terdapat pada tutorial?
+
+**AI Disclosure & Analisis**
+- **Tools yang Digunakan:** Claude
+- **Analisis Keterbatasan AI:** AI terkadang melakukan perubahan pada *style* tampilan seiring dengan proses implementasi fitur, meskipun perubahan tersebut tidak diperlukan dan tidak sesuai dengan desain awal proyek.
+- **Perbaikan Manual (oleh Saya):** Saya memeriksa kembali kode yang dihasilkan AI untuk memastikan *style* tampilan tetap konsisten dengan desain awal proyek. Selain itu, saya melakukan penyesuaian secara manual pada tata letak dan elemen tampilan agar hasil implementasi lebih rapi dan sesuai dengan keseluruhan desain aplikasi.
+
+---
 
 ### Fitur integrasi
 
